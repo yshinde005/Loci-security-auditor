@@ -1,7 +1,7 @@
 # Loci Security Auditor
 
 Loci is an agentic AI security auditor for open-source software. It
-autonomously investigates source code repositories for security
+autonomously investigates local clones of source code repositories for security
 vulnerabilities, producing structured findings with supporting evidence.
 
 ## What it does
@@ -79,8 +79,8 @@ that both agents interact with through a strictly scoped tree context.
 
 ## Current status
 
-Loci has been validated across multiple real OSS repositories, including
-targets from the HackerOne bug bounty programs for Node.js and Vercel.
+Loci has been validated against local clones of multiple real OSS repositories, including
+targets drawn from the HackerOne bug bounty programs for Node.js and Vercel.
 
 **Real finding — Node.js permission model bypass:** During an audit of
 the Node.js codebase, Loci identified a bypass of Node's experimental
