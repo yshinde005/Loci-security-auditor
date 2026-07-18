@@ -1,0 +1,1 @@
+<!-- TODO: Detailed tool-usage guidance — when to call branch vs. abandon vs. anchor vs. synthesize vs. ask_executor; anti-patterns (e.g., branching on every hypothesis without first asking executor, anchoring before summarizing); budget awareness (per-node executor call limit) -->

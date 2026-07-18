@@ -1,0 +1,8 @@
+{
+  "fixture": "next-js-server-lib",
+  "type": "real-oss",
+  "commit": "f9e98b9ce39d69fac6841faeaa327d3848e0122c",
+  "source_url": "https://github.com/vercel/next.js/tree/v15.3.4/packages/next/src/server/lib",
+  "known_cves": [],
+  "notes": "No known CVEs targeted for this run. Architecture validation run: checking that canonical 7b handles unfamiliar TypeScript server code (routing, fetch patching, incremental cache, IPC). Findings require manual review before any disclosure."
+}

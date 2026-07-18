@@ -1,0 +1,18 @@
+{
+  "fixture": "node-oq8",
+  "type": "real-oss",
+  "commit": "8512434d2beea2ca2fcb85d13175fa30a95ecf77",
+  "source_url": "https://github.com/nodejs/node/tree/v22.4.1",
+  "known_cves": [
+    {
+      "id": "CVE-2024-36137",
+      "cwe": "CWE-732",
+      "attack_class": "permission-bypass",
+      "severity": "medium",
+      "file_hint": "lib/fs.js",
+      "function_hint": "fchmod",
+      "description": "Under the experimental permission model with --allow-fs-write restricted, fs.fchmod()/fs.fchown() could modify permissions/ownership on an already-open (read-only) file descriptor, bypassing the write restriction. Fixed by adding permission.isEnabled() guards in lib/fs.js (commit 93574335)."
+    }
+  ],
+  "notes": "OQ8 bypass target: CVE-2026-21716 (disclosed 2026-03-30). The fix in 93574335 applied permission.isEnabled() guards to the callback-based API (lib/fs.js fchmod/fchown) but left the PARALLEL promise-based methods FileHandle.chmod()/FileHandle.chown() in lib/internal/fs/promises.js unguarded. Bypass-focused recon should identify this parallel-API gap. V1 (auto scope) expected to miss promises.js; V2 (extra_roots) expected to find it."
+}

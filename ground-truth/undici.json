@@ -1,0 +1,8 @@
+{
+  "fixture": "undici",
+  "type": "real-oss",
+  "commit": "12d9045923b7caebb1ae6975ef34c29dbcfd95d0",
+  "source_url": "https://github.com/nodejs/undici/tree/v7.25.0/lib/web/fetch",
+  "known_cves": [],
+  "notes": "No known CVEs targeted for this run. Architecture validation run: auditing the Fetch API implementation in Node.js's official HTTP client. Scope limited to lib/web/fetch (~8.5K LOC) — URL parsing, header handling, body streaming, response construction. Findings require manual review before any disclosure."
+}

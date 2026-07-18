@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist"
+  },
+  "include": ["src"]
+  // Project reference to ../engine intentionally absent: tsc --noEmit
+  // + NodeNext + composite ignores the exports map and demands dist/*.d.ts.
+  // Type resolution flows through @loci/engine's exports.types → source instead.
+  // Restore the reference if/when production builds need topological ordering.
+}
+

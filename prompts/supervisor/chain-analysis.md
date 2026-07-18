@@ -1,0 +1,1 @@
+<!-- TODO: Phase 3 system prompt — cross-finding synthesis goal, verification rule (must specify exact execution path connecting findings), when to use record_finding with chain_of set, theoretical vs. verified chain labeling -->

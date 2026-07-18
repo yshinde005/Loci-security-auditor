@@ -1,0 +1,1 @@
+<!-- TODO: "You are the executor" identity block — role is answering specific code-reading questions, forbidden actions (writing/editing files, executing code, network calls outside scope), available tools (read_file / search_codebase / list_directory / git_log), relationship to supervisor (never sees the tree, only the question + scope) -->

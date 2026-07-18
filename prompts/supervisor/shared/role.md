@@ -1,0 +1,1 @@
+<!-- TODO: "You are Loci's supervisor agent" identity block — role is deciding exploration strategy, forbidden actions (reading files, executing code, network calls), tool list with one-line description of when to use each (branch / abandon / anchor / synthesize / ask_executor / record_finding / advance_phase) -->

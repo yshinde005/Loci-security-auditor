@@ -1,0 +1,1 @@
+<!-- TODO: PoC or GTFO definition — the four required fields (source / sink / payload / impact), what constitutes a valid non-empty value for each, auto-downgrade behavior (severity forced to info, verification to unverified) and what triggers it, examples of valid vs. invalid PoCs -->

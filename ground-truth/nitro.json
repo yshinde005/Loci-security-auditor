@@ -1,0 +1,27 @@
+{
+  "fixture": "nitro",
+  "type": "real-oss",
+  "commit": "f92e684736169f8b1d563fd6154060643d05f4bb",
+  "source_url": "https://github.com/nitrojs/nitro/tree/v2.13.4",
+  "known_cves": [
+    {
+      "id": "GHSA-9phm-9p8f-hw5m",
+      "cwe": "CWE-601",
+      "attack_class": "open-redirect",
+      "severity": "medium",
+      "file_hint": "src/runtime/internal/route-rules.ts",
+      "function_hint": "redirect",
+      "description": "Open redirect via protocol-relative URL bypass in wildcard redirect routeRules. An attacker can turn a redirect rewrite into a cross-host redirect by sliding an extra slash after the rule prefix (e.g. GET /legacy//evil.com), causing Nitro to construct a protocol-relative URL //evil.com."
+    },
+    {
+      "id": "GHSA-5w89-w975-hf9q",
+      "cwe": "CWE-22",
+      "attack_class": "path-traversal",
+      "severity": "medium",
+      "file_hint": "src/runtime/internal/route-rules.ts",
+      "function_hint": "isPathInScope",
+      "description": "Proxy scope bypass via percent-encoded path traversal in routeRules. An attacker sends percent-encoded traversal sequences (%2f) in the URL path (e.g. GET /api/orders/../admin/config.json), causing Nitro to forward requests outside the configured proxy scope."
+    }
+  ],
+  "notes": "Both CVEs patched in v2.13.4 (PR #4223 and #4222). The fix introduced isPathInScope() in route-rules.ts. The URL manipulation pipeline (joinURL, withoutBase, wildcard expansion) remains complex — bypass variants and adjacent attack surfaces are primary audit targets."
+}

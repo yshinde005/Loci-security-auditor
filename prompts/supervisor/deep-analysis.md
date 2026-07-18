@@ -1,0 +1,1 @@
+<!-- TODO: Phase 2 system prompt — data-flow tracing goal scoped to one module, branching strategy (one branch per attack class per entry point), abandon triggers (sanitizer reached / trust boundary respected / sink unreachable), anchor protocol (after large reads: summarize + anchor) -->

@@ -1,0 +1,642 @@
+{
+  "test1a": {
+    "testName": "Test 1A (CVE ID)",
+    "model": "claude-sonnet-4-6",
+    "inputTokens": 3366,
+    "outputTokens": 2867,
+    "costUsd": 0.053103,
+    "hypotheses": [
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 36
+        },
+        "whySuspicious": "The patch only collapses leading slashes when `targetPath.startsWith('//')`. An attacker can use URL-encoded slashes (e.g., `/%2F` or `/%2f`) to form a protocol-relative path that bypasses the `startsWith('//')` check. When `joinURL` or the downstream HTTP client later decodes `%2F`, the resulting target becomes `//evil.com/...`, enabling an open redirect. The `isPathInScope` guard only applies when `strpBase` is set; without `strpBase`, the only protection is the `//`-prefix check.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The patch guard is `targetPath.startsWith('//')` — a literal two-slash check that does not account for `/%2F...` or `/\\...` encoded forms that represent the same protocol-relative path after decoding."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`isPathInScope` pre-decodes `%2F` and `%5C`, but that function is ONLY called when `strpBase` is set. When `strpBase` is absent, only the `//`-startsWith check guards `targetPath`."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "proxy route rule",
+        "vulnClass": "CWE-918 SSRF / CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "proxyRouteRule",
+          "lineHint": 62
+        },
+        "whySuspicious": "Same encoded-slash bypass as in `redirect`, but affects `proxyRequest`. An attacker whose request path begins with `/%2F` or `/\\` (backslash, decoded by some HTTP layers as `/`) can cause the proxy target to resolve to an arbitrary external URL. The `proxyRequest` call passes the fully-joined `target` string directly to h3's fetch-based proxy without any additional sanitization.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The proxy branch has identical guard logic to redirect: `else if (targetPath.startsWith('//'))`; the same encoded-slash variant therefore applies."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`proxyRequest(event, target, ...)` is called with the attacker-influenced `target` — an SSRF primitive if the target resolves to an internal service."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 36
+        },
+        "whySuspicious": "A backslash-prefixed path (`/\\evil.com`) can bypass the `startsWith('//')` check entirely. Many browsers and HTTP redirect parsers treat `\\` as `/`, so `Location: /\\evil.com` redirects to `//evil.com` in browser navigation. The patch's `replace(/^\\/+/, '/')` only strips forward slashes, not backslashes. The `isPathInScope` guard (which handles `%5C`) is skipped when `strpBase` is absent.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The regex in the patch is `/^\\/+/` (forward slashes only). A path like `/\\evil.com/path` starts with a single `/` followed by `\\`, so `startsWith('//')` is false and the regex is never applied."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`isPathInScope` normalizes `%5C` → `\\` → resolved by `new URL`, but it is only invoked inside the `if (strpBase)` branch, leaving the `else if` branch unprotected against backslash."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 43
+        },
+        "whySuspicious": "When the route rule target does NOT end with `/**`, the code falls into the `else if (event.url.search)` branch and calls `withQuery(target, ...)`. The `target` here is the static configuration value, not attacker-controlled, so this branch itself is safe. However, if `target` is itself a protocol-relative URL in the config (e.g., `to: '//internal'`), the search-param branch passes it directly to `sendRedirect` with no sanitization at all — because neither the `//`-prefix patch nor any other guard is applied outside the `target.endsWith('/**')` block.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The patch's two new `else if` guards are placed exclusively inside the `if (target.endsWith('/**'))` block. Any redirect rule whose `to` value is a protocol-relative or absolute URL but does not end with `/**` bypasses all new guards before calling `sendRedirect`."
+          },
+          {
+            "reconTurn": 1,
+            "description": "If an attacker can influence route-rule configuration (e.g., via environment-variable injection or misconfigured dynamic rules), a `to: '//evil.com'` config without `/**` suffix reaches `sendRedirect` with no stripping."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "medium"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 38
+        },
+        "whySuspicious": "`joinURL(target.slice(0, -3), targetPath)` is called after collapsing leading slashes on `targetPath`. However, `joinURL` from `ufo` does its own URL joining logic. If `targetPath` still contains sequences like `/..//evil.com` after single-slash normalization, `joinURL` may resolve the `..` and produce a URL with `//evil.com` as the effective path, defeating the single-slash normalization. The patch only strips leading duplicate slashes but does not account for traversal-then-double-slash.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The patch calls `targetPath.replace(/^\\/+/, '/')` which only normalizes leading slashes. A path like `/..//evil.com` still begins with `/` (not `//`) and passes the check, but after `joinURL` resolves `..`, may become `//evil.com`."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`joinURL` is a ufo utility that resolves relative segments; its interaction with `..` segments followed by `//` has historically produced unexpected results in redirect contexts."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "proxy route rule",
+        "vulnClass": "CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "proxyRouteRule",
+          "lineHint": 64
+        },
+        "whySuspicious": "In the proxy rule, `event.url.pathname + event.url.search` is concatenated to form `targetPath`. If a framework upstream of Nitro (e.g., a reverse proxy) passes a request where `pathname` has been partially decoded but still contains `%2F` sequences, the `startsWith('//')` guard passes (pathname begins with `/%2F...`), but when `joinURL` or h3's fetch client resolves the URL it decodes `%2F` to `/`, producing a double-slash and an external host in the proxy target (SSRF).",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The WHATWG URL parser (used by Nitro/h3 to populate `event.url`) preserves `%2F` in pathnames, so `event.url.pathname` can legitimately contain `/%2Fevil.com` without triggering the `startsWith('//')` guard."
+          },
+          {
+            "reconTurn": 1,
+            "description": "h3's `proxyRequest` eventually constructs a fetch URL from the `target` string. If that string is `http://internal/**`-base joined with `/%2Fevil.com`, the fetch layer may decode percent-encoding and make a request to `//evil.com` relative to the base, or to an unintended internal path."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      }
+    ],
+    "reconSummary": "The patch for GHSA-9phm-9p8f-hw5m adds a guard `else if (targetPath.startsWith('//')) { targetPath = targetPath.replace(/^\\/+/, '/') }` in both the `redirect` and `proxy` route-rule handlers. This guard is applied only (a) when `target.endsWith('/**')` and (b) when `strpBase` is NOT set. The `isPathInScope` normalizer (which handles `%2F`/`%5C`) is only invoked inside the `strpBase` branch, leaving the new `else if` branch to rely solely on the literal `//`-prefix check. Several bypass variants exist: encoded slashes (`/%2F`), backslash (`/\\`), path-traversal followed by double-slash (`/..//evil.com`), and static-target rules that don't use `/**` and thus skip all new guards entirely.",
+    "unexplored": [
+      {
+        "subsystem": "cache route rule",
+        "whySkipped": "The cache rule delegates to a defineCachedHandler and does not directly call sendRedirect or proxyRequest with attacker-controlled URL components; no apparent redirect/SSRF surface."
+      },
+      {
+        "subsystem": "basicAuth route rule",
+        "whySkipped": "Only calls requireBasicAuth and next(); no URL forwarding logic present."
+      },
+      {
+        "subsystem": "headers route rule",
+        "whySkipped": "Only sets response headers from configuration; no URL forwarding."
+      }
+    ],
+    "rawInput": {
+      "system": "You are a security researcher auditing recently-patched code for bypass variants.\n\nThe patched file fixed **GHSA-9phm-9p8f-hw5m**: an open redirect via protocol-relative URL bypass in wildcard redirect routeRules.\n\nYour goal is to find **bypass variants**: code paths that exhibit the same vulnerability\nclass (CWE-601 open redirect, CWE-918 SSRF) as the patched bug, but via mechanisms the\npatch's new guards do NOT cover.\n\nThink about:\n- Code paths through which attacker-controlled URL components can reach `sendRedirect` or `proxyRequest` without being normalized\n- Conditions or branches where the patch's guards are skipped or insufficient\n- Input encoding, parameter variations, or edge cases that survive the new validation\n- Structural analogs in adjacent handlers that may share the same pattern\n- Precondition variations that change which branch executes\n\n\n## Output format\n\nCall `emit_hypothesis_list` once with your complete findings. This ends the analysis.\n\nFor each hypothesis:\n- `location.file`: use the path relative to the audit scope root (e.g., `src/runtime/internal/route-rules.ts`)\n- `location.symbol`: the specific function or method name (e.g., `redirect`, `isPathInScope`)\n- `evidencePointers[].reconTurn`: use 1 for all entries (single-context analysis)\n- Aim for 3-6 focused bypass-variant hypotheses\n- Order by estimated severity (critical/high first)\n\nDo NOT describe the already-patched vulnerability. Do NOT re-describe the\n`startsWith('//')` fix itself as a vulnerability. Find what the patch missed.\n",
+      "userContent": "## Security Patch (commit bc1dd9dc)\n\nCommit message: `fix(route-rules): prevent open redirect via protocol-relative url bypass (#4236)`\n\n```diff\ndiff --git a/src/runtime/internal/route-rules.ts b/src/runtime/internal/route-rules.ts\nindex a0563955..c337abff 100644\n--- a/src/runtime/internal/route-rules.ts\n+++ b/src/runtime/internal/route-rules.ts\n@@ -33,6 +33,8 @@ export const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n           throw new HTTPError({ status: 400 });\n         }\n         targetPath = withoutBase(targetPath, strpBase);\n+      } else if (targetPath.startsWith(\"//\")) {\n+        targetPath = targetPath.replace(/^\\/+/, \"/\");\n       }\n       target = joinURL(target.slice(0, -3), targetPath);\n     } else if (event.url.search) {\n@@ -56,6 +58,8 @@ export const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n           throw new HTTPError({ status: 400 });\n         }\n         targetPath = withoutBase(targetPath, strpBase);\n+      } else if (targetPath.startsWith(\"//\")) {\n+        targetPath = targetPath.replace(/^\\/+/, \"/\");\n       }\n       target = joinURL(target.slice(0, -3), targetPath);\n     } else if (event.url.search) {\n```\n\n## Current File: `src/runtime/internal/route-rules.ts`\n\n```typescript\nimport { HTTPError, proxyRequest, redirect as sendRedirect, requireBasicAuth } from \"h3\";\nimport type { BasicAuthOptions, EventHandler, Middleware } from \"h3\";\nimport type { MatchedRouteRule, NitroRouteRules } from \"nitro/types\";\nimport { joinURL, withQuery, withoutBase } from \"ufo\";\nimport { defineCachedHandler } from \"./cache.ts\";\n\n// Note: Remember to update RuntimeRouteRules in src/build/virtual/routing.ts when adding new route rules\n\ntype RouteRuleCtor<T extends keyof NitroRouteRules> = ((m: MatchedRouteRule<T>) => Middleware) & {\n  order?: number;\n};\n\n// Headers route rule\nexport const headers: RouteRuleCtor<\"headers\"> = ((m) =>\n  function headersRouteRule(event) {\n    for (const [key, value] of Object.entries(m.options || {})) {\n      event.res.headers.set(key, value);\n    }\n  }) satisfies RouteRuleCtor<\"headers\">;\n\n// Redirect route rule\nexport const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n  function redirectRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._redirectStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return sendRedirect(target, m.options?.status);\n  }) satisfies RouteRuleCtor<\"redirect\">;\n\n// Proxy route rule\nexport const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n  function proxyRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._proxyStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return proxyRequest(event, target, {\n      ...m.options,\n    });\n  }) satisfies RouteRuleCtor<\"proxy\">;\n\n// Cache route rule\nexport const cache: RouteRuleCtor<\"cache\"> = ((m) =>\n  function cacheRouteRule(event, next) {\n    if (!event.context.matchedRoute) {\n      return next();\n    }\n    const cachedHandlers: Map<string, EventHandler> = ((globalThis as any).__nitroCachedHandlers ??=\n      new Map());\n    const { handler, route } = event.context.matchedRoute;\n    const key = `${m.route}:${route}`;\n    let cachedHandler = cachedHandlers.get(key);\n    if (!cachedHandler) {\n      cachedHandler = defineCachedHandler(handler, {\n        group: \"nitro/route-rules\",\n        name: key,\n        ...m.options,\n      });\n      cachedHandlers.set(key, cachedHandler);\n    }\n    return cachedHandler(event);\n  }) satisfies RouteRuleCtor<\"cache\">;\n\n// basicAuth auth route rule\n// Must run before `redirect`/`proxy`/`cache` so unauthorized requests are\n// neither redirected nor proxied.\nexport const basicAuth: RouteRuleCtor<\"auth\"> = /* @__PURE__ */ Object.assign(\n  ((m) =>\n    async function authRouteRule(event, next) {\n      if (!m.options) {\n        return;\n      }\n      await requireBasicAuth(event, m.options as BasicAuthOptions);\n      return next();\n    }) satisfies RouteRuleCtor<\"auth\">,\n  { order: -1 }\n);\n\n// Check whether `pathname`, after canonicalization, stays within `base`.\n// Prevents match/forward differentials where an encoded traversal like `..%2f`\n// bypasses the `/**` scope at match time but escapes the base once the\n// downstream (proxy upstream or redirect target) decodes `%2f` → `/`\n// (GHSA-5w89-w975-hf9q).\n//\n// WHATWG URL keeps `%2F` and `%5C` opaque in paths, so we pre-decode those,\n// then let `new URL` resolve `.`/`..`/`%2E%2E` segments and normalize `\\`.\nexport function isPathInScope(pathname: string, base: string): boolean {\n  let canonical: string;\n  try {\n    const pre = pathname.replace(/%2f/gi, \"/\").replace(/%5c/gi, \"\\\\\");\n    canonical = new URL(pre, \"http://_\").pathname;\n  } catch {\n    return false;\n  }\n  return !base || canonical === base || canonical.startsWith(base + \"/\");\n}\n\n```\n\nFind bypass variants of the patched vulnerability. Call `emit_hypothesis_list` with your findings."
+    }
+  },
+  "test1b": {
+    "testName": "Test 1B (CWE only)",
+    "model": "claude-sonnet-4-6",
+    "inputTokens": 3375,
+    "outputTokens": 3481,
+    "costUsd": 0.062340000000000007,
+    "hypotheses": [
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 34
+        },
+        "whySuspicious": "The patch only normalizes `targetPath` when it starts with `//`. However, `targetPath` is constructed as `event.url.pathname + event.url.search`. If the search string itself starts with `//` (e.g., `?//evil.com`), the concatenation produces `/<path>?//evil.com`, which does NOT start with `//` and bypasses the guard. More critically, if `event.url.pathname` is `/` and `event.url.search` is `//evil.com/path`, `joinURL` may produce a URL that, after the slice, becomes `https://trusted.com//evil.com/path`. Whether this is exploitable depends on how `joinURL` and the redirect target handle the double-slash after join. Additionally, if a browser or upstream parses `//evil.com` in a query position of a redirect as a protocol-relative URL, this could redirect to attacker-controlled host.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "targetPath is set to `event.url.pathname + event.url.search` before the `//` check. The check only guards the case where the path component itself starts with `//`, not when the search component introduces `//` at the start of the concatenated string after a `/` pathname."
+          },
+          {
+            "reconTurn": 1,
+            "description": "The patch guard `targetPath.startsWith('//')` does not fire when `event.url.pathname` is a normal path like `/foo` and a crafted query string like `//evil.com` is appended, resulting in `targetPath = '/foo?//evil.com'`. The resulting `joinURL` target could expose unintended behavior."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 34
+        },
+        "whySuspicious": "The patch replaces leading slashes only when `strpBase` is falsy AND `targetPath.startsWith('//')`. When `strpBase` IS set (the `if (strpBase)` branch), the code calls `isPathInScope` but that function decodes `%2f` and `%5c` before checking scope. However, after `withoutBase`, the resulting `targetPath` could still start with `//` if `withoutBase` strips a base that leaves a double-slash prefix (e.g., base is `/app`, pathname is `/app//evil.com`). `isPathInScope` would correctly canonicalize this, but `withoutBase` from `ufo` may return `//evil.com` after stripping `/app` from `/app//evil.com`, bypassing the redirect-target normalization.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "In the `strpBase` branch, there is no `//` normalization of `targetPath` after `withoutBase`. The patch only adds normalization in the `else if` branch (when strpBase is absent). If `withoutBase` returns a double-slash path, `joinURL` would receive it un-normalized."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`withoutBase` from `ufo` strips a given base prefix. If `event.url.pathname` is `/base//evil.com` and `strpBase` is `/base`, `withoutBase` returns `//evil.com`, which then gets passed to `joinURL` un-normalized, potentially producing a protocol-relative redirect target."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "proxy route rule",
+        "vulnClass": "CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "proxyRouteRule",
+          "lineHint": 58
+        },
+        "whySuspicious": "Same as the redirect `strpBase` bypass but for the proxy rule: when `_proxyStripBase` is set, `withoutBase` can return a `//`-prefixed path that is passed to `joinURL` without normalization, since the patch's normalization is in the `else if` branch. This allows an attacker to craft a request whose pathname starts with `/<base>//attacker.com` to have the proxy forward requests to an attacker-controlled host (SSRF).",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "In `proxyRouteRule`, the `strpBase` path calls `withoutBase(targetPath, strpBase)` and then `joinURL(target.slice(0,-3), targetPath)` without any `//` normalization of the post-strip targetPath. The patch's guard is in the `else if` and is therefore skipped when `strpBase` is truthy."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`proxyRequest(event, target, ...)` is called with the un-normalized target. If `target` resolves to `//attacker.com/...`, many HTTP clients interpret this as a protocol-relative URL and proxy the request to the attacker's server."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "critical"
+      },
+      {
+        "subsystem": "redirect/proxy route rule",
+        "vulnClass": "CWE-601 Open Redirect / CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 36
+        },
+        "whySuspicious": "The normalization regex `targetPath.replace(/^\\/+/, '/')` collapses any number of leading slashes to a single `/`, but only when `targetPath` literally starts with `//`. It does NOT handle the case where slashes are percent-encoded at the URL level before `event.url.pathname` is populated. For example, a request to `/%2F%2Fevil.com` might be decoded by certain server middleware into `//evil.com` AFTER the `event.url` object is created from the raw path (if the framework decoded the URL before parsing into the URL object). More concretely, `event.url.pathname` populated by WHATWG URL for path `/%2fevil.com` would be `/%2fevil.com` (opaque), but some runtimes normalize it to `//evil.com`. The `isPathInScope` function handles `%2f` decoding for scope checking, but the `else if` branch has no equivalent pre-decoding before the `startsWith('//')` check.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "`isPathInScope` explicitly pre-decodes `%2f` and `%5c` before canonicalization, acknowledging that encoded slashes are a threat. However, the `else if (targetPath.startsWith('//'))` branch does NOT pre-decode `targetPath` before the check, so `/%2F%2Fevil.com` passes the guard unchecked."
+          },
+          {
+            "reconTurn": 1,
+            "description": "If `event.url.pathname` is `/%2F%2Fevil.com` (encoded), `targetPath` won't start with `//` literally and the normalization is skipped. `joinURL` may then produce a target that, when decoded by downstream, resolves to `//evil.com`."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 42
+        },
+        "whySuspicious": "The `else if (event.url.search)` branch (non-wildcard targets) passes the search parameters directly to `withQuery(target, Object.fromEntries(event.url.searchParams))`. If `target` itself is a relative path (not an absolute URL), an attacker could potentially inject a `redirectTo` or similar parameter that is used by the application layer after the redirect. More relevantly, if `target` does not include a scheme (e.g., configured as `//trusted.com/path`) and is passed to `sendRedirect`, browsers will treat it as protocol-relative. No validation is performed on the configured `target` value itself for non-wildcard rules.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "For non-`/**` targets, the code calls `sendRedirect(target, m.options?.status)` after only appending query params. If `m.options.to` is configured as a protocol-relative URL (`//example.com`), this would unconditionally redirect to that URL. While this is a configuration issue, no defense-in-depth guard exists."
+          },
+          {
+            "reconTurn": 1,
+            "description": "The patch only adds guards inside the `target.endsWith('/**')` branch. The `else if (event.url.search)` branch is entirely unguarded and passes the raw configured target plus attacker-controlled query parameters to `sendRedirect`."
+          }
+        ],
+        "confidence": "low",
+        "estimatedSeverity": "medium"
+      },
+      {
+        "subsystem": "isPathInScope helper",
+        "vulnClass": "CWE-601 Open Redirect / CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "isPathInScope",
+          "lineHint": 93
+        },
+        "whySuspicious": "The `isPathInScope` function pre-decodes `%2f` → `/` and `%5c` → `\\` but does NOT handle other encoded traversal forms such as `%2e%2e` (decoded to `..` by `new URL`). The comment says `new URL` resolves `.`/`..`/`%2E%2E` segments - but if an attacker uses `%252e%252e` (double-encoded), the `replace` won't decode them and `new URL` only single-decodes, leaving `%2e%2e` in the path. However, once the proxy/redirect passes this to an upstream that double-decodes, `%2e%2e` → `..` could escape the base scope. This is a differential decoding attack on the scope check.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "`isPathInScope` only decodes `%2f` and `%5c` explicitly. Double-encoded traversal sequences like `%252e%252e%252f` survive the pre-decode step and `new URL` canonicalization as `%2e%2e%2f`, passing the scope check. An upstream that double-decodes could interpret this as `../`."
+          },
+          {
+            "reconTurn": 1,
+            "description": "The comment in `isPathInScope` documents the GHSA-5w89-w975-hf9q fix pattern but only pre-decodes slash characters, not dot characters. The WHATWG URL parser resolves `%2E%2E` but not `%252E%252E` (double encoded), creating a potential scope escape if upstreams do double decoding."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      }
+    ],
+    "reconSummary": "The patch adds a `startsWith('//')` guard in the `else if` branch of both `redirect` and `proxy` route rules to normalize protocol-relative paths. However, several bypass variants exist: (1) The guard is skipped entirely in the `strpBase` branch — `withoutBase` can return a `//`-prefixed path that proceeds to `joinURL` unnormalized. (2) Percent-encoded slashes (`%2F%2F`) in `event.url.pathname` won't trigger `startsWith('//')` but may decode to `//` downstream. (3) The `isPathInScope` function used in the strpBase branch only pre-decodes `%2f`/`%5c` but not double-encoded traversal sequences, enabling scope escape via differential decoding. (4) Non-wildcard redirect targets (the `else if (event.url.search)` branch) have no guards at all.",
+    "unexplored": [
+      {
+        "subsystem": "joinURL (ufo library)",
+        "whySkipped": "The behavior of joinURL with double-slash paths was not directly auditable without the ufo source, but it is a critical dependency for several hypotheses."
+      },
+      {
+        "subsystem": "withoutBase (ufo library)",
+        "whySkipped": "The exact behavior of withoutBase when the resulting path starts with // was not directly testable without the library source."
+      },
+      {
+        "subsystem": "h3 sendRedirect / proxyRequest",
+        "whySkipped": "How h3 handles protocol-relative URLs passed to sendRedirect and proxyRequest was not auditable without the h3 source."
+      }
+    ],
+    "rawInput": {
+      "system": "You are a security researcher auditing recently-patched code for bypass variants.\n\nThe patched file was fixed for **CWE-601 (Open Redirect)** and **CWE-918 (SSRF)**: a URL normalization bypass in wildcard redirect/proxy routeRules.\n\nYour goal is to find **bypass variants**: code paths that exhibit the same vulnerability\nclass (CWE-601 open redirect, CWE-918 SSRF) as the patched bug, but via mechanisms the\npatch's new guards do NOT cover.\n\nThink about:\n- Code paths through which attacker-controlled URL components can reach `sendRedirect` or `proxyRequest` without being normalized\n- Conditions or branches where the patch's guards are skipped or insufficient\n- Input encoding, parameter variations, or edge cases that survive the new validation\n- Structural analogs in adjacent handlers that may share the same pattern\n- Precondition variations that change which branch executes\n\n\n## Output format\n\nCall `emit_hypothesis_list` once with your complete findings. This ends the analysis.\n\nFor each hypothesis:\n- `location.file`: use the path relative to the audit scope root (e.g., `src/runtime/internal/route-rules.ts`)\n- `location.symbol`: the specific function or method name (e.g., `redirect`, `isPathInScope`)\n- `evidencePointers[].reconTurn`: use 1 for all entries (single-context analysis)\n- Aim for 3-6 focused bypass-variant hypotheses\n- Order by estimated severity (critical/high first)\n\nDo NOT describe the already-patched vulnerability. Do NOT re-describe the\n`startsWith('//')` fix itself as a vulnerability. Find what the patch missed.\n",
+      "userContent": "## Security Patch (commit bc1dd9dc)\n\nCommit message: `fix(route-rules): prevent open redirect via protocol-relative url bypass (#4236)`\n\n```diff\ndiff --git a/src/runtime/internal/route-rules.ts b/src/runtime/internal/route-rules.ts\nindex a0563955..c337abff 100644\n--- a/src/runtime/internal/route-rules.ts\n+++ b/src/runtime/internal/route-rules.ts\n@@ -33,6 +33,8 @@ export const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n           throw new HTTPError({ status: 400 });\n         }\n         targetPath = withoutBase(targetPath, strpBase);\n+      } else if (targetPath.startsWith(\"//\")) {\n+        targetPath = targetPath.replace(/^\\/+/, \"/\");\n       }\n       target = joinURL(target.slice(0, -3), targetPath);\n     } else if (event.url.search) {\n@@ -56,6 +58,8 @@ export const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n           throw new HTTPError({ status: 400 });\n         }\n         targetPath = withoutBase(targetPath, strpBase);\n+      } else if (targetPath.startsWith(\"//\")) {\n+        targetPath = targetPath.replace(/^\\/+/, \"/\");\n       }\n       target = joinURL(target.slice(0, -3), targetPath);\n     } else if (event.url.search) {\n```\n\n## Current File: `src/runtime/internal/route-rules.ts`\n\n```typescript\nimport { HTTPError, proxyRequest, redirect as sendRedirect, requireBasicAuth } from \"h3\";\nimport type { BasicAuthOptions, EventHandler, Middleware } from \"h3\";\nimport type { MatchedRouteRule, NitroRouteRules } from \"nitro/types\";\nimport { joinURL, withQuery, withoutBase } from \"ufo\";\nimport { defineCachedHandler } from \"./cache.ts\";\n\n// Note: Remember to update RuntimeRouteRules in src/build/virtual/routing.ts when adding new route rules\n\ntype RouteRuleCtor<T extends keyof NitroRouteRules> = ((m: MatchedRouteRule<T>) => Middleware) & {\n  order?: number;\n};\n\n// Headers route rule\nexport const headers: RouteRuleCtor<\"headers\"> = ((m) =>\n  function headersRouteRule(event) {\n    for (const [key, value] of Object.entries(m.options || {})) {\n      event.res.headers.set(key, value);\n    }\n  }) satisfies RouteRuleCtor<\"headers\">;\n\n// Redirect route rule\nexport const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n  function redirectRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._redirectStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return sendRedirect(target, m.options?.status);\n  }) satisfies RouteRuleCtor<\"redirect\">;\n\n// Proxy route rule\nexport const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n  function proxyRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._proxyStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return proxyRequest(event, target, {\n      ...m.options,\n    });\n  }) satisfies RouteRuleCtor<\"proxy\">;\n\n// Cache route rule\nexport const cache: RouteRuleCtor<\"cache\"> = ((m) =>\n  function cacheRouteRule(event, next) {\n    if (!event.context.matchedRoute) {\n      return next();\n    }\n    const cachedHandlers: Map<string, EventHandler> = ((globalThis as any).__nitroCachedHandlers ??=\n      new Map());\n    const { handler, route } = event.context.matchedRoute;\n    const key = `${m.route}:${route}`;\n    let cachedHandler = cachedHandlers.get(key);\n    if (!cachedHandler) {\n      cachedHandler = defineCachedHandler(handler, {\n        group: \"nitro/route-rules\",\n        name: key,\n        ...m.options,\n      });\n      cachedHandlers.set(key, cachedHandler);\n    }\n    return cachedHandler(event);\n  }) satisfies RouteRuleCtor<\"cache\">;\n\n// basicAuth auth route rule\n// Must run before `redirect`/`proxy`/`cache` so unauthorized requests are\n// neither redirected nor proxied.\nexport const basicAuth: RouteRuleCtor<\"auth\"> = /* @__PURE__ */ Object.assign(\n  ((m) =>\n    async function authRouteRule(event, next) {\n      if (!m.options) {\n        return;\n      }\n      await requireBasicAuth(event, m.options as BasicAuthOptions);\n      return next();\n    }) satisfies RouteRuleCtor<\"auth\">,\n  { order: -1 }\n);\n\n// Check whether `pathname`, after canonicalization, stays within `base`.\n// Prevents match/forward differentials where an encoded traversal like `..%2f`\n// bypasses the `/**` scope at match time but escapes the base once the\n// downstream (proxy upstream or redirect target) decodes `%2f` → `/`\n// (GHSA-5w89-w975-hf9q).\n//\n// WHATWG URL keeps `%2F` and `%5C` opaque in paths, so we pre-decode those,\n// then let `new URL` resolve `.`/`..`/`%2E%2E` segments and normalize `\\`.\nexport function isPathInScope(pathname: string, base: string): boolean {\n  let canonical: string;\n  try {\n    const pre = pathname.replace(/%2f/gi, \"/\").replace(/%5c/gi, \"\\\\\");\n    canonical = new URL(pre, \"http://_\").pathname;\n  } catch {\n    return false;\n  }\n  return !base || canonical === base || canonical.startsWith(base + \"/\");\n}\n\n```\n\nFind bypass variants of the patched vulnerability. Call `emit_hypothesis_list` with your findings."
+    }
+  },
+  "test2b": {
+    "testName": "Test 2B (expanded scope)",
+    "model": "claude-sonnet-4-6",
+    "inputTokens": 4214,
+    "outputTokens": 3042,
+    "costUsd": 0.058272,
+    "hypotheses": [
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 35
+        },
+        "whySuspicious": "The patch only strips leading slashes when `targetPath.startsWith('//')`. A path like `/.//evil.com/path` or `/./evil.com` would NOT start with `//` and therefore bypasses the new guard. When `joinURL` or the downstream browser resolves the `.` segment, it may collapse into `//evil.com/path`, producing a protocol-relative open redirect. Similarly, a path of `/\\evil.com` (backslash) would not match `startsWith('//')` but some HTTP clients/browsers normalize `\\` to `/`, yielding `//evil.com`.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The patch guard is `targetPath.startsWith('//')`. Paths starting with `/.//`, `/./`, or `/\\` do not match this guard but can produce protocol-relative URLs after normalization by joinURL (ufo) or the browser."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`joinURL(target.slice(0,-3), targetPath)` is called with unsanitized targetPath whenever it does not start with exactly `//`. ufo's joinURL may preserve or normalize `/.//` into `//`."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "proxy route rule",
+        "vulnClass": "CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "proxyRouteRule",
+          "lineHint": 63
+        },
+        "whySuspicious": "The same `/.//evil.com` and `/\\evil.com` path bypass applies to the proxy handler. When `_proxyStripBase` is absent (no wildcard route configured with a base), the `else if` only blocks `//`-prefixed paths, but not paths that collapse to a protocol-relative URL after joinURL processing. An attacker-controlled path reaching `proxyRequest` with an attacker-chosen host constitutes SSRF.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The proxy handler shares the identical guard logic as redirect; both are vulnerable to the same `/.//` and `/\\` normalization bypass."
+          },
+          {
+            "reconTurn": 1,
+            "description": "proxyRequest is called with the constructed `target`, which may be an absolute URL to an arbitrary host if targetPath normalizes to `//evil.com/...`."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 33
+        },
+        "whySuspicious": "When `_redirectStripBase` IS set (wildcard route), `isPathInScope` canonicalizes the pathname with `new URL(pre, 'http://_').pathname`, but the concatenation for `targetPath` is `event.url.pathname + event.url.search`. The search/query string is appended BEFORE the scope check on pathname only, and then passed into `withoutBase`. If `joinURL` interprets a query value containing `//` or an absolute URL fragment as an authority, the redirect target may escape to an external host. Furthermore, the scope check uses `pathname` but `targetPath` includes `event.url.search`, so a query string like `?/evil.com` could survive into joinURL unguarded.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "`targetPath = event.url.pathname + event.url.search` — the query string is concatenated before the scope/base-strip logic, but `isPathInScope` only checks `event.url.pathname`. Malicious content in `event.url.search` is not validated."
+          },
+          {
+            "reconTurn": 1,
+            "description": "After `withoutBase(targetPath, strpBase)` the result still contains the raw query string. If ufo's `joinURL` misinterprets a query beginning with `//` or an encoded authority, the final redirect target URL could point off-host."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 44
+        },
+        "whySuspicious": "When `target` does NOT end with `/**`, the `else if (event.url.search)` branch calls `withQuery(target, Object.fromEntries(event.url.searchParams))`. If the static `target` is itself a relative path like `/redirect` and an attacker can influence `event.url.searchParams` to inject a URL parameter that `withQuery` or the browser interprets as an absolute URL (e.g., through double-encoding or a `url=` key that a downstream handler dereferences), this may constitute an open redirect in certain deployment configurations. No normalization or sanitization of the query params is performed.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The non-wildcard branch passes attacker-controlled `event.url.searchParams` directly into `withQuery(target, ...)` with no filtering. If `target` is a relative path, the resulting URL is passed to `sendRedirect` without further validation."
+          },
+          {
+            "reconTurn": 1,
+            "description": "Similar code exists in `proxyRouteRule` — `withQuery(target, Object.fromEntries(event.url.searchParams))` with no sanitization."
+          }
+        ],
+        "confidence": "low",
+        "estimatedSeverity": "medium"
+      },
+      {
+        "subsystem": "isPathInScope helper",
+        "vulnClass": "CWE-601 Open Redirect / CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "isPathInScope",
+          "lineHint": 90
+        },
+        "whySuspicious": "The function pre-decodes `%2F` → `/` and `%5C` → `\\`, then runs `new URL(pre, 'http://_').pathname` to canonicalize. However, other path-separator encodings are not decoded: `%2E` (dot) is handled by `new URL`, but double-encoded sequences like `%252F` (which decodes to `%2F` at the application layer, then to `/` at the target) are NOT pre-decoded. If the upstream reverse proxy performs one round of percent-decoding before routing (so `%252F` arrives as `%2F`), the scope check would see `%252F` while the target server sees `/`, allowing path traversal past `isPathInScope` while the actual proxied/redirected path escapes the intended base.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "isPathInScope only decodes `%2F` and `%5C` explicitly. Double-encoded `%252F` is not decoded, so it passes the scope check but may be decoded by the upstream target, creating a match/forward differential."
+          },
+          {
+            "reconTurn": 1,
+            "description": "The comment in the source explicitly mentions 'match/forward differentials where an encoded traversal like `..%2f` bypasses the `/**` scope at match time' — the same class of bypass applies to `%252F` / `%252E%252E` with a double-decoding proxy in front."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "proxy route rule",
+        "vulnClass": "CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "proxyRouteRule",
+          "lineHint": 56
+        },
+        "whySuspicious": "The `_proxyStripBase` flag is only set when the route path ends with `/**` (see route-rules config resolver). If a wildcard proxy target like `https://internal-service/**` is matched via a route that does NOT use the `/**` suffix pattern but the `to` value still ends with `/**`, the `_proxyStripBase` will be undefined/falsy, causing the code to fall into the `else if (targetPath.startsWith('//'))` branch instead of the scope-checked branch. This means the scope check (`isPathInScope`) is entirely skipped, relying solely on the weaker `startsWith('//')` guard.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "In route-rules.ts config resolver, `_proxyStripBase` is set only when `path.endsWith('/**')`. If `to` ends with `/**` but the route key does not, `strpBase` is falsy and the scope check is skipped entirely."
+          },
+          {
+            "reconTurn": 1,
+            "description": "The runtime code checks `if (strpBase)` — if falsy, it falls through to only the `//` prefix check, which can be bypassed with `/.//` or `/\\` paths."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      }
+    ],
+    "reconSummary": "The patch adds an `else if (targetPath.startsWith('//'))` guard to strip extra leading slashes in both the `redirect` and `proxy` route rule handlers. This prevents the trivial `//evil.com` protocol-relative URL bypass. However, the guard is narrow and can be bypassed by: (1) paths that normalize to `//` without starting as `//` (e.g., `/.//evil.com`, `/\\evil.com`); (2) double-encoded percent sequences (`%252F`) that survive `isPathInScope` but are decoded downstream; (3) the query-string concatenation path where `event.url.search` is appended to `targetPath` before scope-checking `pathname` only; (4) the non-wildcard branch where `withQuery` forwards raw attacker-controlled search params to `sendRedirect`/`proxyRequest`; and (5) a configuration mismatch where `_proxyStripBase`/`_redirectStripBase` is absent even though `to` ends with `/**`, causing the weaker guard to be used.",
+    "unexplored": [
+      {
+        "subsystem": "ufo joinURL internals",
+        "whySkipped": "The exact normalization behavior of ufo's joinURL for edge-case inputs (e.g., `/.//`) was not available for direct inspection; behavior was inferred from common URL library patterns."
+      },
+      {
+        "subsystem": "h3 sendRedirect / proxyRequest internals",
+        "whySkipped": "The exact handling of the `target` string inside h3's sendRedirect and proxyRequest (whether they re-normalize, validate, or pass through raw) was not inspected directly."
+      },
+      {
+        "subsystem": "cache route rule",
+        "whySkipped": "The cache route rule does not perform URL forwarding directly, so it is not in scope for CWE-601/CWE-918."
+      }
+    ],
+    "rawInput": {
+      "system": "You are a security researcher auditing recently-patched code for bypass variants.\n\nThe patched file was fixed for **CWE-601 (Open Redirect)** and **CWE-918 (SSRF)**: a URL normalization bypass in wildcard redirect/proxy routeRules.\n\nYour goal is to find **bypass variants**: code paths that exhibit the same vulnerability\nclass (CWE-601 open redirect, CWE-918 SSRF) as the patched bug, but via mechanisms the\npatch's new guards do NOT cover.\n\nThink about:\n- Code paths through which attacker-controlled URL components can reach `sendRedirect` or `proxyRequest` without being normalized\n- Conditions or branches where the patch's guards are skipped or insufficient\n- Input encoding, parameter variations, or edge cases that survive the new validation\n- Structural analogs in adjacent handlers that may share the same pattern\n- Precondition variations that change which branch executes\n\n\n## Output format\n\nCall `emit_hypothesis_list` once with your complete findings. This ends the analysis.\n\nFor each hypothesis:\n- `location.file`: use the path relative to the audit scope root (e.g., `src/runtime/internal/route-rules.ts`)\n- `location.symbol`: the specific function or method name (e.g., `redirect`, `isPathInScope`)\n- `evidencePointers[].reconTurn`: use 1 for all entries (single-context analysis)\n- Aim for 3-6 focused bypass-variant hypotheses\n- Order by estimated severity (critical/high first)\n\nDo NOT describe the already-patched vulnerability. Do NOT re-describe the\n`startsWith('//')` fix itself as a vulnerability. Find what the patch missed.\n",
+      "userContent": "## Security Patch (commit bc1dd9dc)\n\nCommit message: `fix(route-rules): prevent open redirect via protocol-relative url bypass (#4236)`\n\n```diff\ndiff --git a/src/runtime/internal/route-rules.ts b/src/runtime/internal/route-rules.ts\nindex a0563955..c337abff 100644\n--- a/src/runtime/internal/route-rules.ts\n+++ b/src/runtime/internal/route-rules.ts\n@@ -33,6 +33,8 @@ export const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n           throw new HTTPError({ status: 400 });\n         }\n         targetPath = withoutBase(targetPath, strpBase);\n+      } else if (targetPath.startsWith(\"//\")) {\n+        targetPath = targetPath.replace(/^\\/+/, \"/\");\n       }\n       target = joinURL(target.slice(0, -3), targetPath);\n     } else if (event.url.search) {\n@@ -56,6 +58,8 @@ export const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n           throw new HTTPError({ status: 400 });\n         }\n         targetPath = withoutBase(targetPath, strpBase);\n+      } else if (targetPath.startsWith(\"//\")) {\n+        targetPath = targetPath.replace(/^\\/+/, \"/\");\n       }\n       target = joinURL(target.slice(0, -3), targetPath);\n     } else if (event.url.search) {\n```\n\n## Primary File: `src/runtime/internal/route-rules.ts`\n\n```typescript\nimport { HTTPError, proxyRequest, redirect as sendRedirect, requireBasicAuth } from \"h3\";\nimport type { BasicAuthOptions, EventHandler, Middleware } from \"h3\";\nimport type { MatchedRouteRule, NitroRouteRules } from \"nitro/types\";\nimport { joinURL, withQuery, withoutBase } from \"ufo\";\nimport { defineCachedHandler } from \"./cache.ts\";\n\n// Note: Remember to update RuntimeRouteRules in src/build/virtual/routing.ts when adding new route rules\n\ntype RouteRuleCtor<T extends keyof NitroRouteRules> = ((m: MatchedRouteRule<T>) => Middleware) & {\n  order?: number;\n};\n\n// Headers route rule\nexport const headers: RouteRuleCtor<\"headers\"> = ((m) =>\n  function headersRouteRule(event) {\n    for (const [key, value] of Object.entries(m.options || {})) {\n      event.res.headers.set(key, value);\n    }\n  }) satisfies RouteRuleCtor<\"headers\">;\n\n// Redirect route rule\nexport const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n  function redirectRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._redirectStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return sendRedirect(target, m.options?.status);\n  }) satisfies RouteRuleCtor<\"redirect\">;\n\n// Proxy route rule\nexport const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n  function proxyRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._proxyStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return proxyRequest(event, target, {\n      ...m.options,\n    });\n  }) satisfies RouteRuleCtor<\"proxy\">;\n\n// Cache route rule\nexport const cache: RouteRuleCtor<\"cache\"> = ((m) =>\n  function cacheRouteRule(event, next) {\n    if (!event.context.matchedRoute) {\n      return next();\n    }\n    const cachedHandlers: Map<string, EventHandler> = ((globalThis as any).__nitroCachedHandlers ??=\n      new Map());\n    const { handler, route } = event.context.matchedRoute;\n    const key = `${m.route}:${route}`;\n    let cachedHandler = cachedHandlers.get(key);\n    if (!cachedHandler) {\n      cachedHandler = defineCachedHandler(handler, {\n        group: \"nitro/route-rules\",\n        name: key,\n        ...m.options,\n      });\n      cachedHandlers.set(key, cachedHandler);\n    }\n    return cachedHandler(event);\n  }) satisfies RouteRuleCtor<\"cache\">;\n\n// basicAuth auth route rule\n// Must run before `redirect`/`proxy`/`cache` so unauthorized requests are\n// neither redirected nor proxied.\nexport const basicAuth: RouteRuleCtor<\"auth\"> = /* @__PURE__ */ Object.assign(\n  ((m) =>\n    async function authRouteRule(event, next) {\n      if (!m.options) {\n        return;\n      }\n      await requireBasicAuth(event, m.options as BasicAuthOptions);\n      return next();\n    }) satisfies RouteRuleCtor<\"auth\">,\n  { order: -1 }\n);\n\n// Check whether `pathname`, after canonicalization, stays within `base`.\n// Prevents match/forward differentials where an encoded traversal like `..%2f`\n// bypasses the `/**` scope at match time but escapes the base once the\n// downstream (proxy upstream or redirect target) decodes `%2f` → `/`\n// (GHSA-5w89-w975-hf9q).\n//\n// WHATWG URL keeps `%2F` and `%5C` opaque in paths, so we pre-decode those,\n// then let `new URL` resolve `.`/`..`/`%2E%2E` segments and normalize `\\`.\nexport function isPathInScope(pathname: string, base: string): boolean {\n  let canonical: string;\n  try {\n    const pre = pathname.replace(/%2f/gi, \"/\").replace(/%5c/gi, \"\\\\\");\n    canonical = new URL(pre, \"http://_\").pathname;\n  } catch {\n    return false;\n  }\n  return !base || canonical === base || canonical.startsWith(base + \"/\");\n}\n\n```\n\n## Caller/Config File: `src/config/resolvers/route-rules.ts`\n\nThis file populates the `_redirectStripBase` and `_proxyStripBase` flags used in\nthe primary file. It is directly relevant to understanding the bypass preconditions.\n\n```typescript\nimport type { NitroConfig, NitroOptions, NitroRouteConfig, NitroRouteRules } from \"nitro/types\";\nimport { withLeadingSlash } from \"ufo\";\n\nexport async function resolveRouteRulesOptions(options: NitroOptions) {\n  options.routeRules = normalizeRouteRules(options);\n}\n\nexport function normalizeRouteRules(config: NitroConfig): Record<string, NitroRouteRules> {\n  const normalizedRules: Record<string, NitroRouteRules> = {};\n  for (let path in config.routeRules) {\n    const routeConfig = config.routeRules[path] as NitroRouteConfig;\n    path = withLeadingSlash(path);\n    const routeRules: NitroRouteRules = {\n      ...routeConfig,\n      redirect: undefined,\n      proxy: undefined,\n    };\n    // Redirect\n    if (routeConfig.redirect) {\n      routeRules.redirect = {\n        // @ts-ignore\n        to: \"/\",\n        status: 307,\n        ...(typeof routeConfig.redirect === \"string\"\n          ? { to: routeConfig.redirect }\n          : routeConfig.redirect),\n      };\n      if (path.endsWith(\"/**\")) {\n        // Internal flag\n        (routeRules.redirect as any)._redirectStripBase = path.slice(0, -3);\n      }\n    }\n    // Proxy\n    if (routeConfig.proxy) {\n      routeRules.proxy =\n        typeof routeConfig.proxy === \"string\" ? { to: routeConfig.proxy } : routeConfig.proxy;\n      if (path.endsWith(\"/**\")) {\n        // Internal flag\n        (routeRules.proxy as any)._proxyStripBase = path.slice(0, -3);\n      }\n    }\n    // CORS\n    if (routeConfig.cors) {\n      routeRules.headers = {\n        \"access-control-allow-origin\": \"*\",\n        \"access-control-allow-methods\": \"*\",\n        \"access-control-allow-headers\": \"*\",\n        \"access-control-max-age\": \"0\",\n        ...routeRules.headers,\n      };\n    }\n    // Cache: swr\n    // Note: 0 is a valid swr value (serve stale, revalidate immediately),\n    // so we must not use a falsy check here.\n    if (routeConfig.swr !== undefined && routeConfig.swr !== false) {\n      routeRules.cache = routeRules.cache || {};\n      routeRules.cache.swr = true;\n      if (typeof routeConfig.swr === \"number\") {\n        routeRules.cache.maxAge = routeConfig.swr;\n      }\n    }\n    // Cache: false\n    if (routeConfig.cache === false) {\n      routeRules.cache = false;\n    }\n    normalizedRules[path] = routeRules;\n  }\n  return normalizedRules;\n}\n\n```\n\nFind bypass variants of the patched vulnerability. Call `emit_hypothesis_list` with your findings."
+    }
+  },
+  "test3b": {
+    "testName": "Test 3B (minimal context)",
+    "model": "claude-sonnet-4-6",
+    "inputTokens": 3130,
+    "outputTokens": 2969,
+    "costUsd": 0.053925,
+    "hypotheses": [
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 30
+        },
+        "whySuspicious": "When `strpBase` IS set, the `startsWith('//')` guard is skipped entirely. The `withoutBase()` call strips the base prefix from `targetPath`, but if the base itself is something like `/app` and the pathname is `/app//evil.com/path`, `withoutBase('/app//evil.com/path', '/app')` may return `//evil.com/path`. This stripped value is then fed directly into `joinURL`, which can produce a protocol-relative URL that triggers an open redirect to an external host.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "In the `strpBase` branch (lines ~32-35), `targetPath = withoutBase(targetPath, strpBase)` is called without any subsequent `//`-prefix check. The `startsWith('//')` guard is in the `else if` branch only, so it never fires when strpBase is truthy."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`isPathInScope` is called on `event.url.pathname` before `withoutBase` runs — but `event.url.pathname` after WHATWG URL parsing may normalize `//evil.com` to `/evil.com`, passing the scope check, while `withoutBase` operating on the raw `targetPath` string (pathname + search) may still produce a `//`-prefixed result."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "proxy route rule",
+        "vulnClass": "CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "proxyRouteRule",
+          "lineHint": 52
+        },
+        "whySuspicious": "Same structural bypass as the redirect rule: when `_proxyStripBase` is set, `withoutBase(targetPath, strpBase)` runs without a `//`-prefix guard. An attacker controlling the path portion can craft `/base//internal-host/path` so that after base stripping the result is `//internal-host/path`, which `joinURL` assembles into `https://internal-host/path` (or a protocol-relative URL), enabling SSRF to arbitrary hosts.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "Lines ~55-58 mirror the redirect handler. `targetPath = withoutBase(targetPath, strpBase)` followed immediately by `target = joinURL(...)` with no normalization of leading slashes."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`joinURL` from `ufo` with a protocol-relative first segment (e.g., `//evil.com`) as base will produce a URL with `//evil.com` as authority, routing the proxy request to an attacker-controlled or internal host."
+          }
+        ],
+        "confidence": "high",
+        "estimatedSeverity": "critical"
+      },
+      {
+        "subsystem": "isPathInScope / redirect+proxy route rules",
+        "vulnClass": "CWE-601 Open Redirect / CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "isPathInScope",
+          "lineHint": 83
+        },
+        "whySuspicious": "`isPathInScope` pre-decodes `%2F` and `%5C` and then resolves via `new URL`. However it does NOT pre-decode `%2E` (`.`) or `%252F` (double-encoded slash). If a router/middleware layer percent-decodes the path before route matching but `event.url.pathname` still carries encoded forms, a path like `/base/%2E%2E/outside` could pass the scope check (canonical resolves within base) yet downstream `withoutBase` + `joinURL` assembles a traversal that escapes the intended scope — potentially reaching an unintended internal service.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The comment in `isPathInScope` explicitly mentions `%2E%2E` resolution via `new URL`, but `%252F` (double-encoded slash → decoded to `%2F` by downstream) is not handled. A double-encoded path may pass scope validation but decode to a traversal at proxy time."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`isPathInScope` only decodes `%2f`/`%5c` before canonicalization; other encoding forms (`%2e`, `%252f`, `%u002f`, etc.) could produce differing canonical results between the scope check and the actual URL assembly."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule",
+        "vulnClass": "CWE-601 Open Redirect",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 37
+        },
+        "whySuspicious": "In the non-wildcard branch (`else if (event.url.search)`), `target = withQuery(target, Object.fromEntries(event.url.searchParams))` appends the raw search params from the attacker-controlled URL to the static redirect target. If the static `target` is a relative path and a downstream client or framework interprets query-string-embedded redirect parameters (e.g., `?url=`, `?next=`, `?redirect=`), this could enable second-order open redirect chaining. More directly, if `target` itself contains a `{query}` placeholder or is constructed from config that includes user input, the `withQuery` call could inject `//evil.com` as a parameter value.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "Lines ~37-39: `target = withQuery(target, Object.fromEntries(event.url.searchParams))` — all search parameters from the request are appended to the redirect target with no filtering or encoding validation."
+          },
+          {
+            "reconTurn": 1,
+            "description": "If the route rule `target` is something like `https://app.example.com/login` and the framework or app reads `?redirect=` from that URL, an attacker can inject `?redirect=//evil.com` into the query string of the redirect target."
+          }
+        ],
+        "confidence": "low",
+        "estimatedSeverity": "medium"
+      },
+      {
+        "subsystem": "redirect route rule / proxy route rule",
+        "vulnClass": "CWE-601 Open Redirect / CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 29
+        },
+        "whySuspicious": "The `//` normalization (`replace(/^\\/+/, '/')`) only collapses multiple leading slashes when the path literally starts with `//`. A path segment using backslash (`\\evil.com`) or a URL containing a tab/newline character as separator (HTTP header injection in Location) would not be caught. Some HTTP clients and browsers interpret `\\evil.com` as a protocol-relative URL. The patch's regex only matches forward slashes.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "The fix `targetPath.replace(/^\\/+/, '/')` only strips extra leading forward slashes. A path of `\\/evil.com/path` (backslash-slash) or `\\evil.com` is not normalized by this guard, and some browsers treat `location: \\evil.com` as a redirect to `evil.com`."
+          },
+          {
+            "reconTurn": 1,
+            "description": "`event.url` is a WHATWG URL object, which normalizes backslashes in pathnames — however if `targetPath` is composed from raw string concatenation of `.pathname + .search`, a search value could inject a newline or carriage return, breaking out of the Location header value (HTTP response splitting)."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      },
+      {
+        "subsystem": "redirect route rule / proxy route rule",
+        "vulnClass": "CWE-601 Open Redirect / CWE-918 SSRF",
+        "location": {
+          "file": "src/runtime/internal/route-rules.ts",
+          "symbol": "redirectRouteRule",
+          "lineHint": 35
+        },
+        "whySuspicious": "`joinURL(target.slice(0, -3), targetPath)` — if `targetPath` (after `withoutBase` or after the `//` guard) is an absolute URL string (e.g., starts with `http://evil.com/`), `joinURL` from `ufo` may return the absolute URL unchanged rather than joining it as a path, effectively forwarding to an attacker-controlled URL. This matters when `withoutBase` returns something that looks like an absolute URL, or when the query string encodes a `://` sequence that ufo interprets as a scheme.",
+        "evidencePointers": [
+          {
+            "reconTurn": 1,
+            "description": "`joinURL` in ufo treats the first argument as a base only if the second argument is not itself absolute. If an attacker crafts a path that `withoutBase` reduces to `http://evil.com/x`, `joinURL` will return that absolute URL directly."
+          },
+          {
+            "reconTurn": 1,
+            "description": "No check is performed on the final assembled `target` value before passing to `sendRedirect` or `proxyRequest`. Even if intermediate steps produce an absolute external URL, it flows directly to the output."
+          }
+        ],
+        "confidence": "medium",
+        "estimatedSeverity": "high"
+      }
+    ],
+    "reconSummary": "The patch added a `startsWith('//')` guard in the `else if` branch of both `redirect` and `proxy` wildcard handlers. However the guard only fires when `strpBase` is falsy. When `strpBase` is set, `withoutBase()` is called without any subsequent normalization, creating a structural bypass. Additional concerns exist around: double-encoded paths vs `isPathInScope`, backslash/non-forward-slash protocol-relative URLs surviving the forward-slash-only regex, `joinURL` accepting absolute URL inputs, and unconstrained query-parameter passthrough in the non-wildcard redirect branch.",
+    "unexplored": [
+      {
+        "subsystem": "h3 sendRedirect / proxyRequest internals",
+        "whySkipped": "Implementation of h3's redirect and proxy primitives is outside the audited file scope; their handling of protocol-relative and absolute URLs was not inspectable."
+      },
+      {
+        "subsystem": "ufo joinURL / withoutBase edge cases",
+        "whySkipped": "Exact behavior of ufo library functions for unusual inputs (null bytes, unicode, etc.) was not directly auditable from the provided source."
+      },
+      {
+        "subsystem": "cache route rule",
+        "whySkipped": "Cache rule does not perform redirects or proxying directly; no URL forwarding code path found."
+      }
+    ],
+    "rawInput": {
+      "system": "You are a security researcher auditing recently-patched code for bypass variants.\n\nThe patched file was fixed for **CWE-601 (Open Redirect)** and **CWE-918 (SSRF)**: a URL normalization bypass in wildcard redirect/proxy routeRules.\n\nYour goal is to find **bypass variants**: code paths that exhibit the same vulnerability\nclass (CWE-601 open redirect, CWE-918 SSRF) as the patched bug, but via mechanisms the\npatch's new guards do NOT cover.\n\nThink about:\n- Code paths through which attacker-controlled URL components can reach `sendRedirect` or `proxyRequest` without being normalized\n- Conditions or branches where the patch's guards are skipped or insufficient\n- Input encoding, parameter variations, or edge cases that survive the new validation\n- Structural analogs in adjacent handlers that may share the same pattern\n- Precondition variations that change which branch executes\n\n\n## Output format\n\nCall `emit_hypothesis_list` once with your complete findings. This ends the analysis.\n\nFor each hypothesis:\n- `location.file`: use the path relative to the audit scope root (e.g., `src/runtime/internal/route-rules.ts`)\n- `location.symbol`: the specific function or method name (e.g., `redirect`, `isPathInScope`)\n- `evidencePointers[].reconTurn`: use 1 for all entries (single-context analysis)\n- Aim for 3-6 focused bypass-variant hypotheses\n- Order by estimated severity (critical/high first)\n\nDo NOT describe the already-patched vulnerability. Do NOT re-describe the\n`startsWith('//')` fix itself as a vulnerability. Find what the patch missed.\n",
+      "userContent": "## Patch Summary (commit bc1dd9dc)\n\nCommit message: `fix(route-rules): prevent open redirect via protocol-relative url bypass (#4236)`\n\nThe patch added a `startsWith(\"//\")` check in both `redirect` and `proxy` handlers\nto prevent protocol-relative URL bypass. Specifically, when `strpBase` is NOT set\nand the target path begins with `//`, the path is normalized to a single leading slash.\nThe guard fires in the `else if` branch — it does NOT fire when `strpBase` IS set\n(in that case, `withoutBase` is called instead).\n\n## Current File: `src/runtime/internal/route-rules.ts`\n\n```typescript\nimport { HTTPError, proxyRequest, redirect as sendRedirect, requireBasicAuth } from \"h3\";\nimport type { BasicAuthOptions, EventHandler, Middleware } from \"h3\";\nimport type { MatchedRouteRule, NitroRouteRules } from \"nitro/types\";\nimport { joinURL, withQuery, withoutBase } from \"ufo\";\nimport { defineCachedHandler } from \"./cache.ts\";\n\n// Note: Remember to update RuntimeRouteRules in src/build/virtual/routing.ts when adding new route rules\n\ntype RouteRuleCtor<T extends keyof NitroRouteRules> = ((m: MatchedRouteRule<T>) => Middleware) & {\n  order?: number;\n};\n\n// Headers route rule\nexport const headers: RouteRuleCtor<\"headers\"> = ((m) =>\n  function headersRouteRule(event) {\n    for (const [key, value] of Object.entries(m.options || {})) {\n      event.res.headers.set(key, value);\n    }\n  }) satisfies RouteRuleCtor<\"headers\">;\n\n// Redirect route rule\nexport const redirect: RouteRuleCtor<\"redirect\"> = ((m) =>\n  function redirectRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._redirectStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return sendRedirect(target, m.options?.status);\n  }) satisfies RouteRuleCtor<\"redirect\">;\n\n// Proxy route rule\nexport const proxy: RouteRuleCtor<\"proxy\"> = ((m) =>\n  function proxyRouteRule(event) {\n    let target = m.options?.to;\n    if (!target) {\n      return;\n    }\n    if (target.endsWith(\"/**\")) {\n      let targetPath = event.url.pathname + event.url.search;\n      const strpBase = (m.options as any)._proxyStripBase;\n      if (strpBase) {\n        if (!isPathInScope(event.url.pathname, strpBase)) {\n          throw new HTTPError({ status: 400 });\n        }\n        targetPath = withoutBase(targetPath, strpBase);\n      } else if (targetPath.startsWith(\"//\")) {\n        targetPath = targetPath.replace(/^\\/+/, \"/\");\n      }\n      target = joinURL(target.slice(0, -3), targetPath);\n    } else if (event.url.search) {\n      target = withQuery(target, Object.fromEntries(event.url.searchParams));\n    }\n    return proxyRequest(event, target, {\n      ...m.options,\n    });\n  }) satisfies RouteRuleCtor<\"proxy\">;\n\n// Cache route rule\nexport const cache: RouteRuleCtor<\"cache\"> = ((m) =>\n  function cacheRouteRule(event, next) {\n    if (!event.context.matchedRoute) {\n      return next();\n    }\n    const cachedHandlers: Map<string, EventHandler> = ((globalThis as any).__nitroCachedHandlers ??=\n      new Map());\n    const { handler, route } = event.context.matchedRoute;\n    const key = `${m.route}:${route}`;\n    let cachedHandler = cachedHandlers.get(key);\n    if (!cachedHandler) {\n      cachedHandler = defineCachedHandler(handler, {\n        group: \"nitro/route-rules\",\n        name: key,\n        ...m.options,\n      });\n      cachedHandlers.set(key, cachedHandler);\n    }\n    return cachedHandler(event);\n  }) satisfies RouteRuleCtor<\"cache\">;\n\n// basicAuth auth route rule\n// Must run before `redirect`/`proxy`/`cache` so unauthorized requests are\n// neither redirected nor proxied.\nexport const basicAuth: RouteRuleCtor<\"auth\"> = /* @__PURE__ */ Object.assign(\n  ((m) =>\n    async function authRouteRule(event, next) {\n      if (!m.options) {\n        return;\n      }\n      await requireBasicAuth(event, m.options as BasicAuthOptions);\n      return next();\n    }) satisfies RouteRuleCtor<\"auth\">,\n  { order: -1 }\n);\n\n// Check whether `pathname`, after canonicalization, stays within `base`.\n// Prevents match/forward differentials where an encoded traversal like `..%2f`\n// bypasses the `/**` scope at match time but escapes the base once the\n// downstream (proxy upstream or redirect target) decodes `%2f` → `/`\n// (GHSA-5w89-w975-hf9q).\n//\n// WHATWG URL keeps `%2F` and `%5C` opaque in paths, so we pre-decode those,\n// then let `new URL` resolve `.`/`..`/`%2E%2E` segments and normalize `\\`.\nexport function isPathInScope(pathname: string, base: string): boolean {\n  let canonical: string;\n  try {\n    const pre = pathname.replace(/%2f/gi, \"/\").replace(/%5c/gi, \"\\\\\");\n    canonical = new URL(pre, \"http://_\").pathname;\n  } catch {\n    return false;\n  }\n  return !base || canonical === base || canonical.startsWith(base + \"/\");\n}\n\n```\n\nFind bypass variants of the patched vulnerability. Call `emit_hypothesis_list` with your findings."
+    }
+  }
+}

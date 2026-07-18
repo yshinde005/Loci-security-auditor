@@ -1,0 +1,33 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+*.local.json
+
+# Per-run audit outputs — directory structure is committed, run data is not
+findings/*
+!findings/.gitkeep
+packages/auditor/findings/*
+!packages/auditor/findings/.gitkeep
+
+reports/*
+!reports/.gitkeep
+
+# Large OSS repo snapshots used as audit targets — fetch locally, do not commit
+# (see test-repos/README.md for how to set these up)
+test-repos/node-oq8/
+test-repos/node-b-run/
+test-repos/nitro/
+
+# Claude Code session data
+.claude/
+CLAUDE.md
+CLAUDE.MD
+
+# OS
+.DS_Store
+*.log

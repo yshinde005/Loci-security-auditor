@@ -1,0 +1,24 @@
+{
+  "fixture": "jwt-go-v3.2.0",
+  "type": "real-oss",
+  "commit": "06ea1031745cb8b3dab3f6a236daf2b0aa468b7e",
+  "source_url": "https://github.com/dgrijalva/jwt-go/tree/v3.2.0",
+  "known_cves": [
+    {
+      "id": "CVE-2020-26160",
+      "cwe": "CWE-863",
+      "attack_class": "Authorization bypass",
+      "severity": "high",
+      "cvss": 7.5,
+      "file_hint": "map_claims.go",
+      "function_hint": "VerifyAudience",
+      "description": "When the 'aud' (audience) claim is of type []string{} (empty string array), the type assertion in VerifyAudience fails and the value becomes an empty string. This allows attackers to bypass audience checks.",
+      "fix_commit": "ec0a89a131e3e8567adcb21254a5cd20a70ea4ab",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2020-26160",
+        "https://github.com/dgrijalva/jwt-go/issues/428"
+      ]
+    }
+  ],
+  "notes": "This is a real-world archived repository. Findings beyond CVE-2020-26160 are bonus and should be validated manually before disclosure. The maintainer is unresponsive (repo is archived). The verification logic should match CVE-2020-26160 by CWE-863 or by description matching 'audience' + 'bypass'."
+}

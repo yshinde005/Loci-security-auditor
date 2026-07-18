@@ -1,0 +1,1 @@
+<!-- TODO: Go-specific vulnerability patterns — goroutine races, interface{} type assertions (silent nil), cgo memory boundary issues, encoding/* gotchas (e.g. gob, json unmarshaling into interface{}), http handler patterns (ServeHTTP, middleware chains), stdlib sanitizers and what they do/don't protect against, common Go bug bounty findings to prime pattern recognition -->

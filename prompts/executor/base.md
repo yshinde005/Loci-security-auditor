@@ -1,0 +1,1 @@
+<!-- TODO: Executor system prompt — how to use file tools efficiently (read whole file vs. search_codebase vs. list_directory), when to use git_log, how to format analysis output (file:line citations, bounded excerpts of 1-3 lines), don't speculate beyond what code shows, handle too_large errors by re-reading with line ranges -->

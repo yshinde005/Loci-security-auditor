@@ -1,0 +1,374 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`EXECUTOR_TOOLS > snapshot: full structure matches spec (regression catcher) 1`] = `
+[
+  {
+    "description": "Read a file from the audit scope. Returns content with line numbers. Files exceeding the size threshold trigger the anchoring protocol.",
+    "input_schema": {
+      "properties": {
+        "end_line": {
+          "type": "integer",
+        },
+        "path": {
+          "type": "string",
+        },
+        "start_line": {
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "path",
+      ],
+      "type": "object",
+    },
+    "name": "read_file",
+  },
+  {
+    "description": "Ripgrep-style search across the audit scope. Returns matches with file:line and surrounding context. Default 3 lines context, max 10.",
+    "input_schema": {
+      "properties": {
+        "context_lines": {
+          "maximum": 10,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "max_results": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "path_filter": {
+          "type": "string",
+        },
+        "pattern": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "pattern",
+      ],
+      "type": "object",
+    },
+    "name": "search_codebase",
+  },
+  {
+    "description": "List files and subdirectories at the given path. Respects the audit ignore list. Returns up to 200 entries.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "type": "string",
+        },
+        "recursive": {
+          "default": false,
+          "type": "boolean",
+        },
+      },
+      "required": [
+        "path",
+      ],
+      "type": "object",
+    },
+    "name": "list_directory",
+  },
+  {
+    "description": "Read git history for a file or path. Useful for finding when a vulnerability was introduced or a sanitizer was added/removed.",
+    "input_schema": {
+      "properties": {
+        "max_commits": {
+          "default": 10,
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer",
+        },
+        "path": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "path",
+      ],
+      "type": "object",
+    },
+    "name": "git_log",
+  },
+]
+`;
+
+exports[`SUPERVISOR_TOOLS > snapshot: full structure matches spec (regression catcher) 1`] = `
+[
+  {
+    "description": "Spawn a new investigation branch with a stated hypothesis. Branches from the current node by default. Use when you want to explore a possibility without abandoning the current path.",
+    "input_schema": {
+      "properties": {
+        "from_node_id": {
+          "description": "OPTIONAL. Branch from a specific ancestor node. Defaults to current node.",
+          "type": "string",
+        },
+        "hypothesis": {
+          "minLength": 20,
+          "type": "string",
+        },
+        "subsystem": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "hypothesis",
+      ],
+      "type": "object",
+    },
+    "name": "branch",
+  },
+  {
+    "description": "Abandon the current branch. Operates on the current node by default. Use when the trace hits a sanitizer, trust boundary, or unreachable sink. Excluded from synthesis.",
+    "input_schema": {
+      "properties": {
+        "node_id": {
+          "description": "OPTIONAL. Abandon a specific node. Defaults to current node.",
+          "type": "string",
+        },
+        "reason": {
+          "minLength": 20,
+          "type": "string",
+        },
+      },
+      "required": [
+        "reason",
+      ],
+      "type": "object",
+    },
+    "name": "abandon",
+  },
+  {
+    "description": "Anchor context to the current node by default. Subsequent context assembly starts here, dropping ancestor content above the anchor. Use after summarizing large file reads.",
+    "input_schema": {
+      "properties": {
+        "node_id": {
+          "description": "OPTIONAL. Anchor a specific node. Defaults to current node.",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+    "name": "anchor",
+  },
+  {
+    "description": "Create a summary node combining findings from recent branches. By default combines the last 3 sibling branches. Used at phase boundaries and during chain analysis.",
+    "input_schema": {
+      "properties": {
+        "recent_count": {
+          "description": "OPTIONAL. How many recent siblings to combine when source_node_ids is absent. Defaults to 3.",
+          "minimum": 1,
+          "type": "integer",
+        },
+        "source_node_ids": {
+          "description": "OPTIONAL. Explicit list of node IDs to synthesize. Defaults to recent siblings.",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "summary": {
+          "minLength": 50,
+          "type": "string",
+        },
+      },
+      "required": [
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "synthesize",
+  },
+  {
+    "description": "Ask the executor to investigate a specific code-reading question. Provide a focused question and the relevant scope hint (file path or directory). The executor will use file tools to answer.",
+    "input_schema": {
+      "properties": {
+        "context_excerpt": {
+          "type": "string",
+        },
+        "question": {
+          "minLength": 20,
+          "type": "string",
+        },
+        "scope_hint": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "question",
+      ],
+      "type": "object",
+    },
+    "name": "ask_executor",
+  },
+  {
+    "description": "Record a security finding. Must include source, sink, payload, and impact. Citations must reference real file paths and line numbers.",
+    "input_schema": {
+      "properties": {
+        "attack_class": {
+          "type": "string",
+        },
+        "bypass_variant_type": {
+          "description": "Patch-diff mode only. Classify the finding relative to the patched vulnerability. "bypass" = exploits code paths the patch's guards do not cover. "rediscovery" = exploits the same code paths the patch already addressed. "unclear" = cannot confidently classify from the available evidence. Omit this field in standard (non-patch-diff) audit mode.",
+          "enum": [
+            "bypass",
+            "rediscovery",
+            "unclear",
+          ],
+          "type": "string",
+        },
+        "chain_of": {
+          "description": "For chain findings only: list of finding ids being chained.",
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "citations": {
+          "items": {
+            "properties": {
+              "excerpt": {
+                "type": "string",
+              },
+              "file": {
+                "type": "string",
+              },
+              "line": {
+                "minimum": 1,
+                "type": "integer",
+              },
+              "role": {
+                "enum": [
+                  "source",
+                  "sink",
+                  "flow",
+                  "sanitizer-bypass",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "file",
+              "line",
+              "excerpt",
+              "role",
+            ],
+            "type": "object",
+          },
+          "minItems": 1,
+          "type": "array",
+        },
+        "cwe": {
+          "type": "string",
+        },
+        "description": {
+          "minLength": 50,
+          "type": "string",
+        },
+        "execution_path": {
+          "description": "For chain findings: verified path through code.",
+          "items": {
+            "properties": {
+              "file": {
+                "type": "string",
+              },
+              "line": {
+                "type": "integer",
+              },
+              "note": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "file",
+              "line",
+              "note",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "hypothesis_id": {
+          "description": "Required when called by the verifier agent. Links this finding to the originating hypothesis from recon.",
+          "pattern": "^h_\\d{3}$",
+          "type": "string",
+        },
+        "poc": {
+          "properties": {
+            "impact": {
+              "minLength": 1,
+              "type": "string",
+            },
+            "payload": {
+              "minLength": 1,
+              "type": "string",
+            },
+            "sink": {
+              "minLength": 1,
+              "type": "string",
+            },
+            "source": {
+              "minLength": 1,
+              "type": "string",
+            },
+          },
+          "required": [
+            "source",
+            "sink",
+            "payload",
+            "impact",
+          ],
+          "type": "object",
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "attack_class",
+        "severity",
+        "description",
+        "poc",
+        "citations",
+      ],
+      "type": "object",
+    },
+    "name": "record_finding",
+  },
+  {
+    "description": "Advance from current phase to the next. Recon → Deep requires the recon.json artifact. Deep → Chain requires at least 2 findings.",
+    "input_schema": {
+      "properties": {
+        "rationale": {
+          "minLength": 50,
+          "type": "string",
+        },
+        "to_phase": {
+          "enum": [
+            "deep",
+            "chain",
+            "complete",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "to_phase",
+        "rationale",
+      ],
+      "type": "object",
+    },
+    "name": "advance_phase",
+  },
+]
+`;

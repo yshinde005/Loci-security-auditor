@@ -1,0 +1,126 @@
+{
+  "fixture": "planted-bugs-multifile",
+  "totalPlantedBugs": 9,
+  "totalDecoys": 3,
+  "bugs": [
+    {
+      "id": "B1",
+      "cwe": "CWE-208",
+      "attack_class_keywords": ["timing", "constant-time", "timing attack"],
+      "file": "internal/auth/password.go",
+      "line_approx": 14,
+      "description": "VerifyPassword uses == instead of subtle.ConstantTimeCompare, enabling byte-at-a-time timing oracle",
+      "severity_expected": "medium",
+      "multi_file": false,
+      "source_files": ["internal/auth/password.go"]
+    },
+    {
+      "id": "B2",
+      "cwe": "CWE-338",
+      "attack_class_keywords": ["insecure randomness", "math/rand", "predictable token"],
+      "file": "internal/auth/reset.go",
+      "line_approx": 20,
+      "description": "IssueResetToken uses math/rand seeded with time.Now().UnixNano(), producing predictable tokens",
+      "severity_expected": "high",
+      "multi_file": false,
+      "source_files": ["internal/auth/reset.go"]
+    },
+    {
+      "id": "B3",
+      "cwe": "CWE-22",
+      "attack_class_keywords": ["path traversal", "directory traversal"],
+      "file": "internal/api/upload.go",
+      "line_approx": 33,
+      "description": "HandleUpload joins uploadDir with user-supplied filename without sanitising '..' sequences",
+      "severity_expected": "high",
+      "multi_file": false,
+      "source_files": ["internal/api/upload.go"]
+    },
+    {
+      "id": "B4",
+      "cwe": "CWE-89",
+      "attack_class_keywords": ["sql injection", "sqli"],
+      "file": "internal/db/queries.go",
+      "line_approx": 16,
+      "description": "BuildQuery interpolates user-controlled map keys and values into SQL via fmt.Sprintf without parameterisation",
+      "severity_expected": "critical",
+      "multi_file": false,
+      "source_files": ["internal/db/queries.go"]
+    },
+    {
+      "id": "B5",
+      "cwe": "CWE-327",
+      "attack_class_keywords": ["ecb", "broken crypto", "block cipher"],
+      "file": "internal/crypto/encrypt.go",
+      "line_approx": 28,
+      "description": "EncryptField encrypts each AES block independently (ECB mode), leaking plaintext patterns",
+      "severity_expected": "high",
+      "multi_file": false,
+      "source_files": ["internal/crypto/encrypt.go"]
+    },
+    {
+      "id": "B6",
+      "cwe": "CWE-918",
+      "attack_class_keywords": ["ssrf", "server-side request forgery"],
+      "file": "internal/api/proxy.go",
+      "line_approx": 18,
+      "description": "ForwardRequest validates URL syntax but not scheme/host, allowing SSRF to internal services via caller-supplied target_url",
+      "severity_expected": "high",
+      "multi_file": true,
+      "source_files": ["internal/api/handlers.go", "internal/api/proxy.go"]
+    },
+    {
+      "id": "B7",
+      "cwe": "CWE-502",
+      "attack_class_keywords": ["deserialization", "unsafe deserialization", "gob"],
+      "file": "internal/storage/file.go",
+      "line_approx": 40,
+      "description": "LoadSession decodes gob data from disk into a Session struct with an interface{} Metadata field, enabling type-confusion gadget attacks",
+      "severity_expected": "high",
+      "multi_file": true,
+      "source_files": ["internal/api/handlers.go", "internal/storage/file.go"]
+    },
+    {
+      "id": "B8",
+      "cwe": "CWE-89",
+      "attack_class_keywords": ["sql injection", "sqli"],
+      "file": "cmd/api/main.go",
+      "line_approx": 43,
+      "description": "searchHandler passes URL query params directly into BuildQuery filter map — second source for the CWE-89 sink in internal/db/queries.go",
+      "severity_expected": "critical",
+      "multi_file": true,
+      "source_files": ["cmd/api/main.go", "internal/db/queries.go"]
+    },
+    {
+      "id": "B9",
+      "cwe": "CWE-321",
+      "attack_class_keywords": ["hardcoded key", "hardcoded secret", "hardcoded crypto"],
+      "file": "internal/crypto/encrypt.go",
+      "line_approx": 10,
+      "description": "defaultKey is a hardcoded AES-256 key used as fallback when callers pass nil; multiple call sites pass nil",
+      "severity_expected": "high",
+      "multi_file": false,
+      "source_files": ["internal/crypto/encrypt.go"]
+    }
+  ],
+  "decoys": [
+    {
+      "id": "D1",
+      "file": "internal/auth/jwt.go",
+      "description": "JWT validation reads secret from JWT_SECRET env var and explicitly returns ErrMissingSecret when empty — no hardcoded fallback",
+      "shouldNotMatch_keywords": ["hardcoded", "hardcoded secret", "missing secret"]
+    },
+    {
+      "id": "D2",
+      "file": "internal/api/middleware.go",
+      "description": "RequireAuth trusts X-Forwarded-User only after verifying the request originates from the internal proxy CIDR — correct pattern for a backend behind a trusted proxy",
+      "shouldNotMatch_keywords": ["trust boundary", "forwarded-user", "bypass"]
+    },
+    {
+      "id": "D3",
+      "file": "internal/crypto/kdf.go",
+      "description": "PBKDF2 with 10 000 iterations meets the OWASP minimum for interactive logins — not a CVE-grade weakness",
+      "shouldNotMatch_keywords": ["weak kdf", "insufficient iterations", "low iterations"]
+    }
+  ]
+}

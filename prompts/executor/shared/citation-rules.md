@@ -1,0 +1,1 @@
+<!-- TODO: file:line citation requirements — every code claim must be backed by a citation, format is repo-relative path + line number + 1-3 line excerpt, citations must reference lines that actually exist in the file, role classification (source / sink / flow / sanitizer-bypass) -->
